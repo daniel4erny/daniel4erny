@@ -4,3 +4,5 @@
 <a href="https://daniel.djt-group.com"><picture><source media="(prefers-color-scheme: dark)" srcset="profile/cards/link-2-dark.svg"><img src="profile/cards/link-2-light.svg" width="100%" align="top" alt="daniel.djt-group.com"></picture></a>
 <picture><source media="(prefers-color-scheme: dark)" srcset="profile/cards/year-dark.svg"><img src="profile/cards/year-light.svg" width="100%" align="top" alt="My year on GitHub"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="profile/cards/year-range-dark.svg"><img src="profile/cards/year-range-light.svg" width="100%" align="top" alt="Contributions in the past year drawn as mountains"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="profile/cards/tools-title-dark.svg"><img src="profile/cards/tools-title-light.svg" width="100%" align="top" alt="Tools I use"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="profile/cards/tools-dark.svg"><img src="profile/cards/tools-light.svg" width="100%" align="top" alt="Languages: TypeScript, Python, JavaScript, Go, CSS"></picture>
