@@ -1,0 +1,3 @@
+{ "name": "daniel4erny", "private": true, "type": "module",
+  "scripts": { "fetch": "node profile/fetch.mjs", "render": "node profile/render.mjs" },
+  "dependencies": { "opentype.js": "1.3.4" } }
