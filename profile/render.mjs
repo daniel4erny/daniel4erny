@@ -1,9 +1,9 @@
 // Draws every picture of the profile in a dark and a light version and writes README.md.
 import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import opentype from "opentype.js";
-import { shade, swell, moon, noise, dots } from "./scene.mjs";
+import { shade, swell, moon, dots } from "./scene.mjs";
 const here = (p) => new URL(p, import.meta.url), json = async (p) => JSON.parse(await readFile(here(p)));
-const cfg = await json("config.json"), data = await json("data.json"), W = 880, CELL = 2.75;
+const cfg = await json("config.json"), data = await json("data.json"), W = 880, CELL = 2.75, LINK = W / cfg.contact.length;
 const font = async (n) => { const b = await readFile(here(`fonts/archivo-${n}.ttf`)); return opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
 const F = { title: await font("expanded-700"), head: await font("expanded-600"), text: await font("400"), medium: await font("500") };
 // colours of the site; the light set is for people with GitHub in light mode
@@ -16,17 +16,16 @@ const width = (f, s, size) => f.getAdvanceWidth(s, size);
 function text(f, s, x, y, size, fill, align = 0) { // letters become outlines, no font has to load
   return `<path fill="${fill}" d="${f.getPath(s, x - width(f, s, size) * align, y, size).toPathData(1)}"/>`;
 }
-const rule = (y, t) => `<path stroke="${t.line}" d="M0 ${y}H${W}"/>`;
 // dots coloured from cyan to violet across the page
 function field(d, t, { y = 0, opacity = 1, cell = CELL, id = "g" } = {}) {
   return `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W / cell}" y2="0"><stop stop-color="${t.a}"/><stop offset="1" stop-color="${t.b}"/></linearGradient></defs>
 <g transform="translate(0 ${y}) scale(${cell})" stroke="url(#${id})" stroke-width=".74" stroke-dasharray=".74 .26" fill="none" opacity="${opacity}">${d.map((p, i) => p && `<path class="d d${i}" d="${p}"/>`).join("")}</g>`;
 }
 const MOTION = `<style>.d{animation:in 1.1s ease-out both}.d1{animation-delay:.35s}.d2{animation-delay:.7s}.d3{animation-delay:1.05s}@keyframes in{from{opacity:.2}}@media(prefers-reduced-motion:reduce){.d{animation:none}}</style>`;
-const svg = (h, label, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}" viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(label)}">${body}</svg>\n`;
+const svg = (h, label, body, w = W) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${body}</svg>\n`;
 
 await rm(here("cards/"), { recursive: true, force: true }); await mkdir(here("cards/"), { recursive: true });
-const save = async (name, h, label, draw) => { for (const [k, t] of Object.entries(THEMES)) await writeFile(here(`cards/${name}-${k}.svg`), svg(h, label, draw(t))); };
+const save = async (name, h, label, draw, w) => { for (const [k, t] of Object.entries(THEMES)) await writeFile(here(`cards/${name}-${k}.svg`), svg(h, label, draw(t), w)); };
 const cols = Math.round(W / CELL), smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ---- top: the landscape with the name
@@ -43,21 +42,24 @@ const cols = Math.round(W / CELL), smooth = (a, b, x) => { const t = Math.min(1,
 }
 // ---- headings
 const heading = (name, s) => save(name, 92, s, (t) => text(F.head, s, 0, 66, 38, t.ink));
-// ---- the past year as a mountain range: weeks from left to right, height is the number of contributions that day
+// ---- the past year: one column of dots per month with the number of contributions above it
 if (data.days.length) {
-  const H = 250, rows = Math.ceil((H - 34) / CELL), days = data.days.slice(-371), total = data.days.reduce((a, d) => a + d[1], 0), top = Math.max(4, ...days.map((d) => d[1]));
-  const first = new Date(days[0][0] + "T00:00Z").getUTCDay(), span = Math.ceil((days.length + first) / 7), px = (w) => (w / (span - 1) - .5) * 15.4;
-  const peaks = days.map(([, n], i) => ({ n, w: px(Math.floor((i + first) / 7)), z: 8.4 + ((i + first) % 7) * .28 })).filter((p) => p.n);
-  const land = (x, z) => {
-    let h = .13 * noise(x * .8 + 3, z * .8) + .05 * noise(x * 2.4, z * 2.4) - .1;
-    for (const p of peaks) { const a = Math.abs(x - p.w), b = Math.abs(z - p.z); if (a < 1.6 && b < 1.6) { const r = Math.hypot(a, b) * (1 + .25 * (noise(x * 3 + p.w, z * 3) - .5)); h = Math.max(h, (.35 + 2.15 * Math.sqrt(p.n / top)) * Math.exp(-r * r * 3.4) + h * .6); } }
-    return h;
-  };
-  const d = dots(cols, rows, (x, y) => { const s = shade((x - cols / 2) / cols * 1.86, (rows * .60 - y) / cols * 1.86, { land, eye: [0, 1.75, 0], tilt: .09, light: [-.62, .52, -.42], fade: .010, far: 24, haze: 0 }); return (s.s * .95 + (s.sky ? 0 : .05)) * smooth(0, 16, (rows - y) * CELL) * smooth(0, 60, Math.min(x, cols - 1 - x) * CELL); });
-  const months = []; let was = -1; days.forEach(([s], i) => { const m = +s.slice(5, 7) - 1, w = Math.floor((i + first) / 7); if (m !== was && w < span - 2 && i > 6) months.push([w, "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[m]]); was = m; });
-  const X = (w) => W / 2 + px(w) / 9.2 / 1.86 * W, label = `${total} contributions in the past year`;
+  const H = 290, base = 252, rows = Math.ceil(base / CELL), months = [];
+  for (const [day, n] of data.days) { const k = day.slice(0, 7), last = months.at(-1); if (last?.k === k) last.n += n; else months.push({ k, n }); }
+  const total = months.reduce((a, m) => a + m.n, 0), top = Math.max(1, ...months.map((m) => m.n)), pitch = cols / months.length, wide = Math.round(pitch * .58), deep = 5;
+  for (const [i, m] of months.entries()) { m.x = Math.round(i * pitch + (pitch - wide - deep) / 2); m.h = m.n ? Math.max(3, Math.round(m.n / top * 62)) : 0; m.mid = (m.x + (wide + deep) / 2) * CELL; }
+  const d = dots(cols, rows, (x, y) => {
+    const up = rows - 1 - y, m = months[Math.min(months.length - 1, Math.floor(x / pitch))], a = x - m.x;
+    if (a >= 0 && a < wide && up < m.h) return .42 + .3 * up / Math.max(m.h, 24); // front
+    const s = up - m.h; if (s >= 0 && s < deep && a >= s && a < wide + s) return m.n ? 1 : .2; // top
+    const e = a - wide; return e >= 0 && e < deep && up >= e && up < m.h + e ? .16 : 0; // side
+  });
+  const label = `${total} contributions in the past year`;
   await heading("year", "My year on GitHub");
-  await save("year-range", H, label, (t) => MOTION + field(d, t, { opacity: .9 }) + months.map(([w, s]) => text(F.text, s, X(w), H - 10, 14, t.mute)).join("") + text(F.medium, label, W, 18, 17, t.soft, 1));
+  await save("year-range", H, `${label}. ${months.map((m) => `${m.k}: ${m.n}`).join(", ")}`, (t) => MOTION + field(d, t) + text(F.text, label, 0, 16, 18, t.soft) + months.map((m) => {
+    const name = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[m.k.slice(5) - 1];
+    return text(F.head, String(m.n), m.mid, base - (m.h + deep) * CELL - 9, 20, m.n ? t.ink : t.mute, .5) + text(F.text, name, m.mid, base + 26, 17, t.soft, .5);
+  }).join(""));
 }
 await heading("tools-title", "Tools I use");
 // ---- how much of what is in the public repositories
@@ -70,10 +72,10 @@ await heading("tools-title", "Tools I use");
     field(d, t, { y: y0, cell }) + parts.filter((p) => p.w > 62).map((p) => text(F.medium, p.n, p.x, y0 + 54, 15, t.ink) + (p.n === "Other" || p.w < 105 ? "" : text(F.text, `${Math.round(p.w / W * 100)}%`, p.x + width(F.medium, p.n, 15) + 7, y0 + 54, 15, t.mute))).join(""));
 }
 // ---- links
-for (const [i, c] of cfg.contact.entries()) await save(`link-${i + 1}`, 60, c.label, (t) => rule(.5, t) + text(F.medium, c.label, 0, 37, 20, t.ink) + (i === cfg.contact.length - 1 ? rule(59.5, t) : ""));
+for (const [i, c] of cfg.contact.entries()) await save(`link-${i + 1}`, 64, c.label, (t) => text(F.medium, c.label, LINK / 2, 40, 20, t.ink, .5), LINK);
 
 // ---- README
-const pic = (n, alt) => `<picture><source media="(prefers-color-scheme: dark)" srcset="profile/cards/${n}-dark.svg"><img src="profile/cards/${n}-light.svg" width="100%" align="top" alt="${esc(alt)}"></picture>`;
-const link = (url, p) => `<a href="${url}">${p}</a>`, year = data.days.length ? [pic("year", "My year on GitHub"), pic("year-range", "Contributions in the past year drawn as mountains")] : [];
+const pic = (n, alt, w = "100%") => `<picture><source media="(prefers-color-scheme: dark)" srcset="profile/cards/${n}-dark.svg"><img src="profile/cards/${n}-light.svg" width="${w}" align="top" alt="${esc(alt)}"></picture>`;
+const link = (url, p) => `<a href="${url}">${p}</a>`, year = data.days.length ? [pic("year", "My year on GitHub"), pic("year-range", "Contributions in the past year by month")] : [];
 await writeFile(here("../README.md"), ["<!-- Generated by profile/render.mjs. Edit profile/config.json instead. -->",
-  link(cfg.site, pic("header", cfg.name)), ...cfg.contact.map((c, i) => link(c.url, pic(`link-${i + 1}`, c.label))), ...year, pic("tools-title", "Tools I use"), pic("tools", `Languages: ${data.languages.slice(0, 5).map((l) => l[0]).join(", ")}`)].join("\n") + "\n");
+  link(cfg.site, pic("header", cfg.name)), cfg.contact.map((c, i) => link(c.url, pic(`link-${i + 1}`, c.label, `${Math.floor(100 / cfg.contact.length)}%`))).join(""), ...year, pic("tools-title", "Tools I use"), pic("tools", `Languages: ${data.languages.slice(0, 5).map((l) => l[0]).join(", ")}`)].join("\n") + "\n");
